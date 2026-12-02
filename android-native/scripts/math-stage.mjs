@@ -11,6 +11,7 @@ const requiredProMathFiles=[
  'math-geometry-contextual.mjs',
  'math-data-charts.mjs',
  'math-personalization.mjs',
+ 'math-batch-calibration.mjs',
  'math-replay-harness.mjs',
  'math-pipeline.mjs',
  'math-lab.js',

@@ -3,7 +3,7 @@
    sin nube, sin modificar tinta fuente, sin trabajo en el hilo de escritura y con aislamiento de fallos. */
 import {AXES,fingerprint,validObject} from './math-geometry.mjs';
 import {registerPlugin} from '@capacitor/core';
-import {mathematicalLines,normalizeArithmetic,recognizeHybridLine,formatMathDisplay,canAutoConvertMath} from './math-hybrid-ocr.mjs';
+import {mathematicalLines,normalizeArithmetic,recognizeHybridLine,formatMathDisplay} from './math-hybrid-ocr.mjs';
 import {mergeAutomatic} from './math-auto.mjs';
 import {DRAW_INTENTIONS} from './math-intention.mjs';
 import {compactAutomatic,listObjects,nearDuplicate} from './math-objects.mjs';
@@ -335,8 +335,8 @@ function renderPipelineCandidates(){
    try{
     const chosen=allOptions[chosenIndex]||winner;
     if(chosen!==winner&&chosen.plainText&&winner.plainText){
-     saveUserProfile(recordUserCorrection(loadUserProfile(),{
-      predicted:winner.plainText,actual:chosen.plainText,strokes,category:activeCategory()
+     if(Array.from(chosen.plainText).length===1&&Array.from(winner.plainText).length===1)saveUserProfile(recordUserCorrection(loadUserProfile(),{
+      predicted:winner.plainText,actual:chosen.plainText,strokes:toReadingStrokes(strokes,get()?.orientation),category:activeCategory()
      }));
     }
     await acceptPipelineWinner(entryItem.pageId,chosen,strokes,result.confidence);
@@ -359,8 +359,10 @@ async function acceptPipelineWinner(pageId,winner,strokes,confidence){
  const pg=get();
  if(!pg||pg.id!==pageId)throw Error('La página activa cambió.');
  const sources=strokes.map(s=>({id:s.id,signature:fingerprint(s)}));
+ if(!sigsMatch({sources},pg))throw Error('La tinta cambió. Vuelva a analizar.');
  const prior=layerOf(pg).objects||[];
- const geometry=winner.geometry||{kind:'text',text:winner.plainText||winner.label||'',x:500,y:700,size:28};
+ const winnerGeometry=winner.domain==='math'&&winner.geometry?.kind==='text'?readingGeometryToPage(winner.geometry,pg.orientation||'landscape-cw'):winner.geometry;
+ const geometry=winnerGeometry||{kind:'text',text:winner.plainText||winner.label||'',x:500,y:700,size:28};
  const candidate={
   type:winner.type||winner.kind||winner.domain,
   label:winner.label||winner.plainText||'Objeto matemático',
@@ -458,6 +460,7 @@ async function acceptMath(proposal){
  tell('Texto digital: '+proposal.geometry.text+'. Los trazos originales están conservados; puede volver al manuscrito.');
  return true;
 }
+// Numbers now run through the professional pipeline first. Legacy OCR remains a fallback.
 async function scanHybridMath(all=false){
  if(!enabled||!numbersSelected()||hybridScanBusy)return;
  const pg=get();if(!pg?.strokes?.length)return;
@@ -474,7 +477,7 @@ async function scanHybridMath(all=false){
   const lastId=pg.strokes.at(-1)?.id;
   const active=all?lines:lines.filter(line=>line.strokeIds.includes(lastId));
   let found=0;
-  for(const line of active.slice(all?0:-1).slice(0,18)){
+  for(const line of active.slice(0,18)){
    if(serial!==hybridScanSerial||epoch!==intentionEpoch||activeMathPage()!==pg.id)break;
    if(line.strokeIds.length>80)continue;
    if(storedMathObject(get(),line.strokeIds)){
@@ -487,30 +490,32 @@ async function scanHybridMath(all=false){
    // la conversión automática, sin exigir que el usuario pulse Convertir.
    const previous=mathSuggestions.get(key);
    if(!all&&previous&&!$('mathAutoDigital').checked)continue;
-   const origLineStrokes=line.strokes.map(s=>originals.get(s.id)).filter(Boolean);
-   const mlkitCandidates=await collectMlkitCandidates(origLineStrokes,orientation);
-   const pipeResult=origLineStrokes.length
-    ?await recognizeWithPipeline(origLineStrokes,activeObjects(pg),{mlkitCandidates})
-    :null;
-   if(pipeResult?.winner&&pipeResult.winner.domain==='math'&&
-      (pipeResult.confidence?.score>=0.62||/\\frac|\^|\\sqrt/.test(pipeResult.winner.latex||''))){
-    if(activeInterventionLevel()!=='assisted'&&pipeResult.intervention?.shouldAutoApply&&
-       (activeInterventionLevel()==='digital'||$('mathAutoDigital').checked)){
-     try{
-      const applied=await acceptPipelineWinner(pg.id,pipeResult.winner,origLineStrokes,pipeResult.confidence);
-      if(applied){
-       mathSuggestions.delete(key);
-       pipelineProposals.delete(key);
-       found++;continue;
-      }
-     }catch(error){tell('Lectura por confirmar: '+error.message);}
+   const raw=line.strokeIds.map(id=>originals.get(id)).filter(Boolean);
+   const mlkitCandidates=await collectMlkitCandidates(raw,orientation);
+   const pipe=raw.length?await recognizeWithPipeline(raw,activeObjects(pg),{
+    category:'numbers',
+    interventionLevel:$('mathAutoDigital').checked&&activeInterventionLevel()!=='assisted'
+     ?(activeInterventionLevel()==='digital'?'digital':'smart'):'assisted',
+    mlkitCandidates
+   }):null;
+   if(serial!==hybridScanSerial||epoch!==intentionEpoch||activeMathPage()!==pg.id||!sigsMatch({sources:raw.map(s=>({id:s.id,signature:fingerprint(s)}))},get()))break;
+   if(!all&&get()?.strokes?.at(-1)?.id!==lastId){scheduleScan();break;}
+   if(pipe?.winner?.domain==='math'){
+    const covered=new Set(pipe.winner.sourceStrokeIds||[]);
+    const completeCoverage=raw.every(s=>covered.has(s.id));
+    // Never hide unrecognized ink or auto-apply an incomplete reading.
+    if(completeCoverage&&pipe.winner.complete&&pipe.intervention?.shouldAutoApply&&pipe.confidence?.level==='high'){
+     if(await acceptPipelineWinner(pg.id,pipe.winner,raw,pipe.confidence)){
+      pipelineProposals.delete(key);mathSuggestions.delete(key);found++;continue;
+     }
     }
-    pipelineProposals.set(key,{pageId:pg.id,result:pipeResult,strokes:origLineStrokes});
-    renderPipelineCandidates();
-    found++;continue;
+    if(completeCoverage){
+     pipelineProposals.set(key,{pageId:pg.id,result:{...pipe,alternatives:(pipe.alternatives||[]).filter(a=>a.domain==='math')},strokes:raw});
+     mathSuggestions.delete(key);found++;continue;
+    }
    }
    const recognized=await recognizeHybridLine(line.strokes,mathModelReady?
-    args=>mlkitMath.recognize(args):null,{maxWidth:maxMathWidth});
+    async()=>({candidates:mlkitCandidates.map(c=>c.text)}):null,{maxWidth:maxMathWidth});
    if(!recognized)continue;
    const fingerprints=Object.fromEntries(line.strokes.map(stroke=>
     [stroke.id,fingerprint(originals.get(stroke.id))]));
@@ -527,7 +532,7 @@ async function scanHybridMath(all=false){
    }
    mathSuggestions.set(key,proposal);found++;
   }
-  renderMathSuggestions();
+  renderMathSuggestions();renderPipelineCandidates();
   if(all){
    const pending=[...mathSuggestions.values()].filter(x=>x.pageId===pg.id).length;
    tell('Análisis matemático: '+pending+' propuesta(s) pendientes de revisión ('+found+
@@ -650,15 +655,16 @@ async function collectMlkitCandidates(strokes,orientation){
   return [];
  }
 }
-async function recognizeWithPipeline(strokes,existingObjects=[],extra={}){
+async function recognizeWithPipeline(strokes,existingObjects=[],override={}){
  const epoch=++pipelineEpoch;
  const orientation=get()?.orientation||'landscape-cw';
- const category=activeCategory();
- const interventionLevel=activeInterventionLevel();
+ const category=override.category||activeCategory();
+ const interventionLevel=override.interventionLevel||activeInterventionLevel();
  const profile=loadUserProfile();
- const mlkitCandidates=Array.isArray(extra?.mlkitCandidates)
-  ?extra.mlkitCandidates
+ const mlkitCandidates=Array.isArray(override?.mlkitCandidates)
+  ?override.mlkitCandidates
   :await collectMlkitCandidates(strokes,orientation);
+ const intention=category==='numbers'?'auto':intendedShape;
  try{
   const service=ensureWorker(),id=++sequence;
   const response=await new Promise((resolve,reject)=>{
@@ -666,7 +672,7 @@ async function recognizeWithPipeline(strokes,existingObjects=[],extra={}){
    jobs.set(id,{resolve,reject,timer});
    service.postMessage({
     id,jobId:'pipe-'+id,epoch,action:'pipeline',strokes,existingObjects,
-    category,interventionLevel,intention:intendedShape,orientation,profile,mlkitCandidates
+    category,interventionLevel,intention,orientation,profile,mlkitCandidates
    });
   });
   if(response?.cancelled)return null;
@@ -674,7 +680,7 @@ async function recognizeWithPipeline(strokes,existingObjects=[],extra={}){
  }catch{
   // Aislamiento total de fallos: si el Worker falla o no existe, ejecutar en modo seguro local sin bloquear escritura.
   try{
-   return runMathPipeline(strokes,{category,interventionLevel,intention:intendedShape,orientation,existingObjects,profile,mlkitCandidates});
+   return runMathPipeline(strokes,{category,interventionLevel,intention,orientation,existingObjects,profile,mlkitCandidates});
   }catch{
    return null;
   }
@@ -834,9 +840,8 @@ function openMathLab(){
     }),
     getProfile:()=>loadUserProfile(),
     saveProfile:next=>saveUserProfile(next),
-    applyCorrection:({predicted,actual,strokes,category})=>saveUserProfile(
-     recordUserCorrection(loadUserProfile(),{predicted,actual,strokes,category:category||activeCategory()})
-    )
+    // The lab already saves the confirmed correction; do not double-count it.
+
    });
   }
   dialog.open&&dialog.close();
