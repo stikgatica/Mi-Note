@@ -94,3 +94,25 @@ body.minote-android .minote-inbox-actions button{min-height:42px;padding:5px;fon
 .minote-calendar-detected-list[hidden]{display:none!important}
 .minote-calendar-detected-list p{margin:0 0 3px;font-size:13px;color:#526677}
 .minote-calendar-detected-item{display:block;text-align:left;padding:9px 11px;border:1px solid #b9cedb;border-radius:9px;background:#f6faff;color:#173b56;min-height:40px;white-space:normal}
+
+/* Agenda Pro: duración rápida, lugar, recurrencia, conflictos y exportación .ics */
+body.minote-android .minote-calendar-dialog .field select{max-width:100%;min-width:0;min-height:40px;padding:7px 8px;border:1px solid #c5d6e4;border-radius:8px;background:#fff;color:#193f61;box-sizing:border-box}
+body.minote-android .minote-duration-group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+body.minote-android .minote-duration-btn{min-height:40px;padding:6px 4px;font-size:12px;font-weight:600;border:1px solid #b7cde0;border-radius:8px;background:#f3f8fd;color:#193f61}
+body.minote-android .minote-duration-btn:disabled{opacity:.48}
+body.minote-android .minote-calendar-submit-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;margin-top:8px}
+body.minote-android .minote-ics-btn{min-height:42px;padding:7px 12px;border:1px solid #1d6bc1;border-radius:10px;background:#f2f8ff;color:#155499;font-size:12px;font-weight:650;white-space:nowrap}
+body.minote-android .minote-ics-btn[hidden]{display:none!important}
+body.minote-android .minote-inbox-head-actions{display:flex;align-items:center;gap:8px}
+body.minote-android .minote-inbox-section-head{display:flex;align-items:center;justify-content:space-between;margin:12px 0 6px;gap:8px}
+body.minote-android .minote-inbox-section-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em;background:#e5f1fc;color:#144d86}
+body.minote-android .minote-inbox-section-badge[data-bucket="today"]{background:#dff5e7;color:#1a5c35}
+body.minote-android .minote-inbox-section-badge[data-bucket="week"]{background:#e4f0fc;color:#154c82}
+body.minote-android .minote-inbox-section-badge[data-bucket="upcoming"]{background:#eef2f7;color:#3d5368}
+body.minote-android .minote-inbox-section-badge[data-bucket="past"]{background:#f9ece8;color:#823a29}
+body.minote-android .minote-inbox-section-count{font-size:11px;color:#5d7080}
+body.minote-android .minote-inbox-item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+body.minote-android .minote-inbox-conflict-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fdebe8;color:#992b1b;border:1px solid #f2b7ad;white-space:nowrap}
+body.minote-android .minote-inbox-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px}
+body.minote-android .minote-inbox-next-btn{background:#1769b9;color:#fff;border:1px solid #1769b9;border-radius:8px;font-weight:650}
+body.minote-android .minote-inbox-item-next{border-color:#1769b9;box-shadow:0 0 0 2px #1769b933}
