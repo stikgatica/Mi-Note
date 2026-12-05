@@ -1,0 +1,296 @@
+/* Mi Note X10 — Modo Docente y Pizarra Inteligente (Agent 8)
+ * Compatible con hoja A5 vertical (5/7) y horizontal (7/5) sin distorsionar coordenadas.
+ */
+
+/* ==========================================================================
+ * 1. MODO PRESENTACIÓN (TV / Proyección de Aula)
+ * Oculta nombres privados de cuadernos y controles innecesarios preservando 1:1 el papel.
+ * ========================================================================== */
+
+.teacher-presentation-mode .sidebar,
+.teacher-presentation-mode .notebook-list,
+.teacher-presentation-mode .topbar,
+.teacher-presentation-mode .notice,
+.teacher-presentation-mode .bottom-actions,
+.teacher-presentation-mode #mobilePageDock,
+.teacher-presentation-mode #x10DirectArea,
+.teacher-presentation-mode [data-private-notebook-name] {
+  display: none !important;
+}
+
+.teacher-presentation-mode .layout,
+.teacher-presentation-mode .main {
+  display: block !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  background: #0d1522 !important;
+}
+
+.teacher-presentation-mode .workspace {
+  position: fixed !important;
+  inset: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  background: #0d1522 !important;
+}
+
+.teacher-presentation-mode .paper-shell {
+  position: relative;
+  margin: auto !important;
+  border: 0 !important;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.45) !important;
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+}
+
+.teacher-presentation-mode .paper-shell[data-orientation="portrait"],
+.teacher-presentation-mode .paper-shell:not([data-orientation^="landscape"]) {
+  width: min(100vw, calc(100dvh * 5 / 7)) !important;
+  aspect-ratio: 5 / 7 !important;
+}
+
+.teacher-presentation-mode .paper-shell[data-orientation^="landscape"] {
+  width: min(100vw, calc(100dvh * 7 / 5)) !important;
+  aspect-ratio: 7 / 5 !important;
+}
+
+.teacher-presentation-badge {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 420;
+  background: rgba(15, 29, 52, 0.88);
+  color: #f4f8ff;
+  border: 1px solid rgba(145, 184, 245, 0.35);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+ * 2. CAPA OVERLAY SOBRE EL PAPEL (Láser, Resaltador Temporal, Plantillas, Instrumentos)
+ * ========================================================================== */
+
+.teacher-overlay-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 25;
+  overflow: hidden;
+}
+
+.teacher-overlay-layer.is-interactive {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.teacher-grid-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.teacher-grid-line--minor {
+  stroke: rgba(34, 92, 178, 0.14);
+  stroke-width: 1;
+}
+
+.teacher-grid-line--medium {
+  stroke: rgba(34, 92, 178, 0.28);
+  stroke-width: 1.25;
+}
+
+.teacher-grid-line--major {
+  stroke: rgba(20, 81, 183, 0.44);
+  stroke-width: 1.75;
+}
+
+.teacher-grid-line--guide {
+  stroke: rgba(16, 133, 108, 0.2);
+  stroke-width: 1;
+  stroke-dasharray: 6 6;
+}
+
+.teacher-grid-axis {
+  stroke: #143d7a;
+  stroke-width: 2.25;
+}
+
+.teacher-grid-label {
+  fill: #244675;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: Inter, system-ui, sans-serif;
+  user-select: none;
+}
+
+/* ==========================================================================
+ * 3. PUNTERO LÁSER Y RESALTADOR TEMPORAL
+ * ========================================================================== */
+
+.teacher-laser-dot {
+  fill: #ef233c;
+  filter: drop-shadow(0 0 6px rgba(239, 35, 60, 0.8));
+}
+
+.teacher-temp-highlight {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  mix-blend-mode: multiply;
+}
+
+/* ==========================================================================
+ * 4. CORTINA DE REVELADO (Draggable / Resizable)
+ * ========================================================================== */
+
+.teacher-curtain {
+  position: absolute;
+  z-index: 35;
+  background: linear-gradient(180deg, #16243b 0%, #101b2e 100%);
+  border: 2px solid #4c82d8;
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(8, 18, 36, 0.42);
+  cursor: move;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.teacher-curtain-label {
+  color: rgba(232, 241, 255, 0.85);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+
+.teacher-curtain-handle {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #1451b7;
+  box-shadow: 0 2px 8px rgba(10, 26, 56, 0.35);
+}
+
+.teacher-curtain-handle[data-handle="top"] { top: -11px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.teacher-curtain-handle[data-handle="bottom"] { bottom: -11px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.teacher-curtain-handle[data-handle="left"] { left: -11px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.teacher-curtain-handle[data-handle="right"] { right: -11px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+
+/* ==========================================================================
+ * 5. INSTRUMENTOS GEOMÉTRICOS VIRTUALES (Regla, Transportador, Compás)
+ * ========================================================================== */
+
+.teacher-instrument-ruler {
+  fill: rgba(255, 252, 235, 0.86);
+  stroke: #2c4a76;
+  stroke-width: 1.5;
+}
+
+.teacher-instrument-protractor {
+  fill: rgba(232, 244, 255, 0.72);
+  stroke: #1451b7;
+  stroke-width: 1.5;
+}
+
+.teacher-instrument-compass-arc {
+  fill: none;
+  stroke: #0e7c66;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+/* ==========================================================================
+ * 6. BARRA FLOTANTE Y TEMPORIZADOR DE AULA (5 / 10 / 15 min)
+ * ========================================================================== */
+
+.teacher-dock {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 430;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(18, 33, 58, 0.94);
+  color: #f4f8ff;
+  border: 1px solid rgba(133, 173, 236, 0.35);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(9, 19, 38, 0.42);
+  backdrop-filter: blur(10px);
+}
+
+.teacher-dock button {
+  min-height: 40px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f8ff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.teacher-dock button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.teacher-dock button.is-active {
+  background: #2368db;
+  border-color: #6ca2ff;
+  color: #ffffff;
+}
+
+.teacher-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  font-variant-numeric: tabular-nums;
+}
+
+.teacher-timer-display {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  min-width: 54px;
+  text-align: center;
+}
+
+.teacher-timer-pill.is-finished {
+  background: rgba(224, 58, 69, 0.85);
+  color: #ffffff;
+}
+
+@media (max-width: 700px) {
+  .teacher-dock {
+    left: 10px;
+    right: 10px;
+    justify-content: center;
+  }
+}
