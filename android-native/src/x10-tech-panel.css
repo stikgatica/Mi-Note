@@ -1,0 +1,165 @@
+/* Panel técnico opcional BLE Huion X10 (oculto por defecto bajo flag bleTechPanel). */
+.x10-tech-panel[hidden] {
+  display: none !important;
+}
+
+.x10-tech-panel {
+  border: 1px solid #d5e1eb;
+  border-radius: 12px;
+  background: #f7fafd;
+  color: #1f3447;
+  padding: 12px;
+  margin: 10px 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.x10-tech-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.x10-tech-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.x10-tech-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a2d3f;
+}
+
+.x10-tech-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e3ecf4;
+  color: #2c465e;
+}
+
+.x10-tech-state-agenda_ready {
+  background: #dff5ec;
+  color: #15624a;
+}
+
+.x10-tech-state-connecting,
+.x10-tech-state-handshaking,
+.x10-tech-state-reconnecting,
+.x10-tech-state-syncing {
+  background: #e2effc;
+  color: #1e5288;
+}
+
+.x10-tech-state-silent_disconnect,
+.x10-tech-state-error {
+  background: #fdeae7;
+  color: #962b1f;
+}
+
+.x10-tech-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.x10-tech-btn {
+  border: 1px solid #c5d5e3;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #243b50;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 9px;
+  min-height: 30px;
+  cursor: pointer;
+}
+
+.x10-tech-btn:active {
+  background: #edf3f8;
+}
+
+.x10-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (max-width: 460px) {
+  .x10-tech-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.x10-tech-cell {
+  background: #ffffff;
+  border: 1px solid #e1eaf2;
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.x10-tech-cell span {
+  font-size: 10px;
+  color: #5b7186;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.x10-tech-cell strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a2d3f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.x10-tech-footer {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #dce6ef;
+}
+
+.x10-tech-note {
+  display: block;
+  font-size: 11px;
+  color: #5a7085;
+  margin-bottom: 5px;
+}
+
+.x10-tech-empty {
+  margin: 0;
+  font-size: 11px;
+  color: #6a7f92;
+}
+
+.x10-tech-errors {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #8c2c21;
+}
+
+.x10-tech-errors li {
+  margin: 2px 0;
+}
+
+.x10-tech-errors code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  background: #f9e6e4;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
