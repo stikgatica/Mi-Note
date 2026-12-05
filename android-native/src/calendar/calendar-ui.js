@@ -6,7 +6,8 @@ import {autoReminderCandidate,reminderKey,createReminderLedger} from './reminder
 import {recognizeImportedPage,extractImportedReminders} from './import-reminders.mjs';
 import {incrementalStrokes,createIncrementalCursor} from './incremental-ink.mjs';
 import {toReadingPaths} from '../ink-orientation.mjs';
-import {createAgendaInbox} from './agenda-inbox.mjs';
+import {createAgendaInbox,sortAgendaChronologically,detectScheduleConflicts} from './agenda-inbox.mjs';
+import {buildIcsCalendar} from './ics-export.mjs';
 import './calendar-ui.css';
 const bridge=registerPlugin('MiNoteCalendar');
 const $=id=>document.getElementById(id);
@@ -40,9 +41,23 @@ dialog.innerHTML=[
  '<label class="field">Título del evento<input id="miNoteCalendarEventTitle" maxlength="160" placeholder="Título o motivo"></label>',
  '<div class="minote-calendar-row"><label class="field">Fecha<input id="miNoteCalendarDate" type="date"></label>',
  '<label class="field">Hora<input id="miNoteCalendarTime" type="time"></label></div>',
+ '<div class="minote-calendar-row minote-calendar-endtime-row"><label class="field">Hora término<input id="miNoteCalendarEndTime" type="time"></label>',
+ '<div class="field"><span>Duración rápida</span><div class="minote-duration-group" role="group" aria-label="Duración rápida">',
+ '<button type="button" class="minote-duration-btn" data-duration="30">30 min</button>',
+ '<button type="button" class="minote-duration-btn" data-duration="60">1 h</button>',
+ '<button type="button" class="minote-duration-btn" data-duration="120">2 h</button>',
+ '</div></div></div>',
  '<label class="minote-calendar-opt"><input id="miNoteCalendarAllDay" type="checkbox"> Evento de todo el día (sin hora)</label>',
+ '<div class="minote-calendar-row"><label class="field">Lugar<input id="miNoteCalendarLocation" maxlength="160" placeholder="Ej. Sala 4, Zoom, Meet"></label>',
+ '<label class="field">Repetición<select id="miNoteCalendarRecurrence">',
+ '<option value="">Sin repetición</option>',
+ '<option value="WEEKLY">Cada semana</option>',
+ '<option value="MONTHLY">Cada mes</option>',
+ '<option value="DAILY">Cada día</option>',
+ '</select></label></div>',
  '<label class="field">Descripción<input id="miNoteCalendarDescription" maxlength="1000" placeholder="Opcional"></label>',
- '<button type="button" id="miNoteCalendarOpen">Revisar en Google Calendar</button>',
+ '<div class="minote-calendar-submit-row"><button type="button" id="miNoteCalendarOpen">Revisar en Google Calendar</button>',
+ '<button type="button" id="miNoteCalendarExportIcs" class="minote-ics-btn">Exportar .ics</button></div>',
  '</div>',
  '<p id="miNoteCalendarStatus" role="status" class="minote-calendar-status" aria-live="polite"></p>'
 ].join('');
@@ -50,7 +65,46 @@ document.body.append(dialog);
 const status=(str)=>{$('miNoteCalendarStatus').textContent=str;};
 const auto=$('miNoteCalendarAuto'),textBox=$('miNoteCalendarText'),allDay=$('miNoteCalendarAllDay');
 const eventTitle=$('miNoteCalendarEventTitle'),date=$('miNoteCalendarDate'),time=$('miNoteCalendarTime');
-const desc=$('miNoteCalendarDescription');
+const endTimeInput=$('miNoteCalendarEndTime'),locationInput=$('miNoteCalendarLocation');
+const recurrenceSelect=$('miNoteCalendarRecurrence'),desc=$('miNoteCalendarDescription');
+const durationButtons=[...dialog.querySelectorAll('.minote-duration-btn')];
+const RECURRENCE_LABELS={DAILY:'Cada día',WEEKLY:'Cada semana',MONTHLY:'Cada mes'};
+const TIME_RE=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+function recurrenceFromFreq(freq){
+ const f=String(freq||'').toUpperCase();
+ return RECURRENCE_LABELS[f]?{freq:f,label:RECURRENCE_LABELS[f]}:null;
+}
+function computeEndTimeFromDuration(startTime,minutes){
+ if(!TIME_RE.test(startTime||''))return '';
+ const [h,m]=startTime.split(':').map(Number);
+ const total=Math.min(23*60+59,h*60+m+minutes);
+ return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
+}
+function buildCalendarProposal(draft){
+ const cleanTime=draft.allDay?'':(draft.time||'');
+ const rawEnd=draft.allDay?'':(draft.endTime||'');
+ const validEnd=TIME_RE.test(cleanTime)&&TIME_RE.test(rawEnd)&&rawEnd>cleanTime?rawEnd:'';
+ const cleanLocation=String(draft.location||'').trim().slice(0,160);
+ const rec=draft.recurrence?.freq?recurrenceFromFreq(draft.recurrence.freq):null;
+ const notes=[];
+ const baseDesc=String(draft.description||'').trim();
+ if(baseDesc)notes.push(baseDesc);
+ if(cleanLocation&&!baseDesc.includes(cleanLocation))notes.push('Lugar: '+cleanLocation);
+ if(rec&&!baseDesc.includes(rec.label))notes.push('Repetición: '+rec.label);
+ return {title:String(draft.title||'').trim(),date:draft.date||'',time:cleanTime,
+  endTime:validEnd,allDay:!!draft.allDay,location:cleanLocation,
+  recurrence:rec,description:notes.join('\n').slice(0,3000)};
+}
+function downloadIcs(content,filename){
+ if(!content||typeof URL?.createObjectURL!=='function')return false;
+ const blob=new Blob([content],{type:'text/calendar;charset=utf-8'});
+ const url=URL.createObjectURL(blob);
+ const link=document.createElement('a');
+ link.href=url;link.download=filename;
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+ return true;
+}
 let busy=false,modelAvailable=false,detectTimer=0,lastSignature='',suggestionSignature='',pendingReminder=null;
 const importedPageIds=[],importSeen=new Set(),suggestionQueue=[];
 let importingScan=false,importScanSerial=0;
@@ -68,8 +122,21 @@ auto.addEventListener('change',()=>{
  status(auto.checked?'Detección automática activada. Solo se proponen eventos con fechas reconocibles.':
   'Detección automática desactivada.');
 });
-function toggleTime(){time.disabled=allDay.checked;}
+function toggleTime(){
+ const off=allDay.checked;
+ time.disabled=off;
+ endTimeInput.disabled=off;
+ for(const btn of durationButtons)btn.disabled=off;
+}
 allDay.addEventListener('change',toggleTime);
+for(const btn of durationButtons){
+ btn.addEventListener('click',()=>{
+  if(allDay.checked)return;
+  const computed=computeEndTimeFromDuration(time.value,Number(btn.dataset.duration||60));
+  if(!computed){status('Indique primero la hora de inicio para calcular la hora de término.');return;}
+  endTimeInput.value=computed;
+ });
+}
 toggleTime();
 async function checkModel({silent=false}={}){
  try{
@@ -141,6 +208,9 @@ function showDetectedEvents(events){
    eventTitle.value=event.needsTitle?'':event.title;
    date.value=event.date;
    time.value=event.time||'';
+   endTimeInput.value=event.endTime||'';
+   locationInput.value=event.location||'';
+   recurrenceSelect.value=event.recurrence?.freq||'';
    allDay.checked=event.allDay;toggleTime();
    desc.value='';
    const feedback=$('miNoteCalendarDetectionFeedback');
@@ -172,6 +242,9 @@ async function recognize({silent=false}={}){
      eventTitle.value=extracted[0].needsTitle?'':extracted[0].title;
      date.value=extracted[0].date;
      time.value=extracted[0].time||'';
+     endTimeInput.value=extracted[0].endTime||'';
+     locationInput.value=extracted[0].location||'';
+     recurrenceSelect.value=extracted[0].recurrence?.freq||'';
      allDay.checked=!!extracted[0].allDay;toggleTime();
      const feedback=$('miNoteCalendarDetectionFeedback');
      feedback.textContent='Reconocido: '+extracted[0].title+' · '+extracted[0].date+' · '+(extracted[0].time||'todo el día')+'.'+
@@ -229,6 +302,9 @@ function applyText(){
  eventTitle.value=parsed.title;
  date.value=parsed.date;
  time.value=parsed.time||'';
+ endTimeInput.value=parsed.endTime||'';
+ locationInput.value=parsed.location||'';
+ recurrenceSelect.value=parsed.recurrence?.freq||'';
  allDay.checked=parsed.allDay;toggleTime();
  desc.value='';
  const explanation=parsed.yearExplicit?'':' Año calculado según la fecha actual del teléfono; revíselo.';
@@ -239,9 +315,13 @@ function applyText(){
 }
 $('miNoteCalendarExtract').addEventListener('click',applyText);
 $('miNoteCalendarOpen').addEventListener('click',async()=>{
- const proposal={title:eventTitle.value.trim(),date:date.value,time:time.value,
-  allDay:allDay.checked,description:desc.value.trim()};
+ const proposal=buildCalendarProposal({title:eventTitle.value.trim(),date:date.value,time:time.value,
+  endTime:endTimeInput.value,allDay:allDay.checked,location:locationInput.value.trim(),
+  recurrence:recurrenceFromFreq(recurrenceSelect.value),description:desc.value.trim()});
  if(!calendarDraftIsValid(proposal)){status('Revise el título, la fecha y la hora. No se abrió Calendar.');return;}
+ if(!allDay.checked&&endTimeInput.value&&!proposal.endTime){
+  status('La hora de término debe ser posterior a la hora de inicio.');return;
+ }
  if(!confirm('¿Abrir la propuesta «'+proposal.title+'» del '+proposal.date+
    ' en su calendario? Tendrá que confirmar el guardado en Calendar.'))return;
  try{
@@ -253,6 +333,18 @@ $('miNoteCalendarOpen').addEventListener('click',async()=>{
   status('Se abrió el formulario de Calendar. Revise la cuenta, los avisos y pulse Guardar allí.');
  }catch(err){status('No se pudo abrir Calendar: '+err.message+'. Instale o habilite una aplicación de calendario.');}
 });
+$('miNoteCalendarExportIcs').addEventListener('click',()=>{
+ const proposal=buildCalendarProposal({title:eventTitle.value.trim(),date:date.value,time:time.value,
+  endTime:endTimeInput.value,allDay:allDay.checked,location:locationInput.value.trim(),
+  recurrence:recurrenceFromFreq(recurrenceSelect.value),description:desc.value.trim()});
+ if(!calendarDraftIsValid(proposal)){status('Revise el título, la fecha y la hora antes de exportar .ics.');return;}
+ const ics=buildIcsCalendar([proposal],{calName:'Mi Note X10'});
+ if(downloadIcs(ics,'minote-'+proposal.date+'.ics')){
+  status('Archivo .ics exportado. Puede abrirlo en cualquier calendario.');
+ }else{
+  status('No fue posible iniciar la descarga del archivo .ics en este entorno.');
+ }
+});
 function closeSuggestion(){
  const prompt=$('miNoteCalendarSuggestion');
  if(prompt)prompt.hidden=true;
@@ -261,7 +353,10 @@ function closeSuggestion(){
  queueMicrotask(()=>maybeShowNextSuggestion());
 }
 function formatProposal(event){
- return event.date.split('-').reverse().join('/')+(event.time?' · '+event.time:' · Todo el día');
+ const timePart=event.time?(event.endTime?event.time+'–'+event.endTime:event.time):'Todo el día';
+ return event.date.split('-').reverse().join('/')+' · '+timePart+
+  (event.location?' · '+event.location:'')+
+  (event.recurrence?.freq?' · '+(event.recurrence.label||RECURRENCE_LABELS[event.recurrence.freq]||event.recurrence.freq):'');
 }
 function announce(event){
  if(dialog.open||ledger.has(event)||!auto.checked)return;
@@ -288,8 +383,7 @@ function announce(event){
    $('miNoteCalendarSuggestionAdd').disabled=true;
    try{
     // No guarda automáticamente: Android Calendar presenta el formulario.
-    await bridge.openCalendar({title:selected.title,date:selected.date,
-     time:selected.time,allDay:selected.allDay,description:''});
+    await bridge.openCalendar(buildCalendarProposal({...selected,description:''}));
     ledger.mark(selected,'opened');
     closeSuggestion();
    }catch(error){
@@ -347,74 +441,130 @@ const inboxDialog=document.createElement('dialog');
 inboxDialog.id='miNoteCalendarInboxDialog';
 inboxDialog.className='dialog minote-calendar-inbox';
 inboxDialog.innerHTML='<div class="dialog-head"><h2>Compromisos por revisar</h2>'+
- '<button type="button" class="icon-btn" id="miNoteInboxClose" aria-label="Cerrar">✕</button></div>'+
+ '<div class="minote-inbox-head-actions">'+
+ '<button type="button" id="miNoteInboxExportAll" class="minote-ics-btn" hidden>Exportar .ics</button>'+
+ '<button type="button" class="icon-btn" id="miNoteInboxClose" aria-label="Cerrar">✕</button></div></div>'+
  '<p class="minote-calendar-hint">Sugerencias guardadas solo en este dispositivo. Nada se añade a Google Calendar sin su confirmación.</p>'+
  '<div id="miNoteInboxList"></div>';
 document.body.append(inboxDialog);
 $('miNoteInboxClose').addEventListener('click',()=>inboxDialog.close());
+$('miNoteInboxExportAll').addEventListener('click',()=>{
+ const items=agendaInbox.all();
+ if(!items.length)return;
+ const ordered=sortAgendaChronologically(items).ordered;
+ const ics=buildIcsCalendar(ordered,{calName:'Mi Note X10 Agenda'});
+ const stamp=new Date().toISOString().slice(0,10);
+ if(!downloadIcs(ics,'minote-agenda-'+stamp+'.ics')){
+  alert('No fue posible iniciar la descarga del archivo .ics en este entorno.');
+ }
+});
 inboxDialog.addEventListener('click',e=>{if(e.target===inboxDialog)inboxDialog.close();});
 inboxButton.addEventListener('click',()=>{if(shell.open)shell.close();renderInbox();inboxDialog.showModal();});
 function updateInboxCount(){
  const n=agendaInbox.count();
  inboxButton.textContent='▤ Compromisos por revisar ('+n+')';
 }
-function renderInbox(){
+function renderInbox({focusNext=false}={}){
  updateInboxCount();
  const holder=$('miNoteInboxList');holder.replaceChildren();
+ const exportAllBtn=$('miNoteInboxExportAll');
  const items=agendaInbox.all();
+ if(exportAllBtn)exportAllBtn.hidden=!items.length;
  if(!items.length){const empty=document.createElement('p');empty.textContent='Sin compromisos pendientes.';holder.append(empty);return;}
- for(const item of items){
-  const e=item.event;
-  const card=document.createElement('section');card.className='minote-inbox-item';
-  const title=document.createElement('strong');title.textContent=e.title;card.append(title);
-  const detail=document.createElement('p');
-  detail.textContent=formatProposal(e)+(e.fromImportedPage?' · Hoja importada':'')+(e.needsTitle?' · Motivo pendiente de identificar':'');
-  card.append(detail);
-  if(e.possibleCorrection){
-   const warning=document.createElement('p');warning.className='minote-inbox-warning';
-   warning.textContent='Posible cambio de horario: '+(e.previousTime||'todo el día')+' → '+(e.time||'todo el día')+
-    (e.previousStatus==='opened'?'. Si ya guardó el evento en Calendar, edite el original allí; Mi Note no puede modificarlo automáticamente.':'. Revise antes de agregar.');
-   card.append(warning);
-  }
-  const actions=document.createElement('div');actions.className='minote-inbox-actions';
-  const makeButton=(label,callback)=>{
-   const btn=document.createElement('button');btn.type='button';btn.textContent=label;
-   btn.addEventListener('click',callback);actions.append(btn);return btn;
-  };
-  if(e.needsTitle){
-   makeButton('Completar motivo',()=>{
-    editingInboxId=item.id;inboxDialog.close();show();
-    eventTitle.value='';date.value=e.date;time.value=e.time||'';
-    allDay.checked=!!e.allDay;toggleTime();textBox.value=e.source||'';desc.value='';
-    status('Se detectaron fecha y hora. Escriba el motivo del recordatorio y revise los datos.');
-   });
-  }else if(e.possibleCorrection&&e.previousStatus==='opened'){
-   makeButton('Revisar cambio',()=>alert('Para evitar duplicados, abra Google Calendar y edite manualmente el evento original. Mi Note no tiene permiso para editar su calendario.'));
-  }else{
-   makeButton('Agregar',async()=>{
-    try{
-     await bridge.openCalendar({title:e.title,date:e.date,time:e.time,allDay:e.allDay,description:''});
-     agendaInbox.setStatus(item.id,'opened');ledger.mark(e,'opened');renderInbox();
-    }catch(error){alert('No se pudo abrir Calendar: '+error.message);}
-   });
-  }
-  makeButton(e.possibleCorrection&&e.previousStatus==='opened'?'Cómo actualizar':'Editar',()=>{
-   if(e.possibleCorrection&&e.previousStatus==='opened'){
-    alert('Mi Note no puede editar eventos existentes en Google Calendar. Abra el evento original en su calendario y cambie la hora manualmente. Cuando termine, pulse «Ya lo revisé» en esta bandeja.');
-    return;
+ const grouped=sortAgendaChronologically(items);
+ const conflicts=detectScheduleConflicts(items);
+ const sections=[
+  {key:'today',label:'Hoy',list:grouped.today},
+  {key:'week',label:'Esta semana',list:grouped.week},
+  {key:'upcoming',label:'Próximos',list:grouped.upcoming},
+  {key:'past',label:'Anteriores',list:grouped.past}
+ ];
+ let firstCard=null;
+ for(const section of sections){
+  if(!section.list.length)continue;
+  const heading=document.createElement('div');heading.className='minote-inbox-section-head';
+  const badge=document.createElement('span');badge.className='minote-inbox-section-badge';
+  badge.dataset.bucket=section.key;badge.textContent=section.label;
+  const count=document.createElement('span');count.className='minote-inbox-section-count';
+  count.textContent=section.list.length+' compromiso'+(section.list.length===1?'':'s');
+  heading.append(badge,count);holder.append(heading);
+  for(const item of section.list){
+   const e=item.event;
+   const card=document.createElement('section');card.className='minote-inbox-item';
+   card.tabIndex=-1;
+   if(!firstCard)firstCard=card;
+   const headerRow=document.createElement('div');headerRow.className='minote-inbox-item-head';
+   const title=document.createElement('strong');title.textContent=e.title;headerRow.append(title);
+   if(conflicts.has(item.id)){
+    const pill=document.createElement('span');pill.className='minote-inbox-conflict-pill';
+    pill.setAttribute('role','status');pill.textContent='Choque de horario';
+    headerRow.append(pill);
    }
-   editingInboxId=item.id;
-   inboxDialog.close();
-   show();
-   eventTitle.value=e.needsTitle?'':e.title;date.value=e.date;time.value=e.time||'';
-   allDay.checked=!!e.allDay;toggleTime();
-   textBox.value=e.source||'';desc.value='';
-   status('Revise la propuesta. Google Calendar debe confirmar el guardado.');
-  });
-  makeButton(e.possibleCorrection&&e.previousStatus==='opened'?'Ya lo revisé':'Descartar',()=>{
-   agendaInbox.setStatus(item.id,'dismissed');ledger.mark(e,'dismissed');renderInbox();
-  });
-  card.append(actions);holder.append(card);
+   card.append(headerRow);
+   const detail=document.createElement('p');
+   detail.textContent=formatProposal(e)+(e.fromImportedPage?' · Hoja importada':'')+(e.needsTitle?' · Motivo pendiente de identificar':'');
+   card.append(detail);
+   if(e.possibleCorrection){
+    const warning=document.createElement('p');warning.className='minote-inbox-warning';
+    warning.textContent='Posible cambio de horario: '+(e.previousTime||'todo el día')+' → '+(e.time||'todo el día')+
+     (e.previousStatus==='opened'?'. Si ya guardó el evento en Calendar, edite el original allí; Mi Note no puede modificarlo automáticamente.':'. Revise antes de agregar.');
+    card.append(warning);
+   }
+   const actions=document.createElement('div');actions.className='minote-inbox-actions';
+   const makeButton=(label,callback,cls='')=>{
+    const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+    if(cls)btn.className=cls;
+    btn.addEventListener('click',callback);actions.append(btn);return btn;
+   };
+   const openAndMark=async(advance=false)=>{
+    try{
+     await bridge.openCalendar(buildCalendarProposal({...e,description:''}));
+     agendaInbox.setStatus(item.id,'opened');ledger.mark(e,'opened');
+     renderInbox({focusNext:advance});
+    }catch(error){alert('No se pudo abrir Calendar: '+error.message);}
+   };
+   if(e.needsTitle){
+    makeButton('Completar motivo',()=>{
+     editingInboxId=item.id;inboxDialog.close();show();
+     eventTitle.value='';date.value=e.date;time.value=e.time||'';
+     endTimeInput.value=e.endTime||'';locationInput.value=e.location||'';
+     recurrenceSelect.value=e.recurrence?.freq||'';
+     allDay.checked=!!e.allDay;toggleTime();textBox.value=e.source||'';desc.value='';
+     status('Se detectaron fecha y hora. Escriba el motivo del recordatorio y revise los datos.');
+    });
+   }else if(e.possibleCorrection&&e.previousStatus==='opened'){
+    makeButton('Revisar cambio',()=>alert('Para evitar duplicados, abra Google Calendar y edite manualmente el evento original. Mi Note no tiene permiso para editar su calendario.'));
+   }else{
+    makeButton('Agregar',()=>void openAndMark(false));
+    if(items.length>1){
+     makeButton('Agendar y siguiente →',()=>void openAndMark(true),'minote-inbox-next-btn');
+    }
+   }
+   makeButton(e.possibleCorrection&&e.previousStatus==='opened'?'Cómo actualizar':'Editar',()=>{
+    if(e.possibleCorrection&&e.previousStatus==='opened'){
+     alert('Mi Note no puede editar eventos existentes en Google Calendar. Abra el evento original en su calendario y cambie la hora manualmente. Cuando termine, pulse «Ya lo revisé» en esta bandeja.');
+     return;
+    }
+    editingInboxId=item.id;
+    inboxDialog.close();
+    show();
+    eventTitle.value=e.needsTitle?'':e.title;date.value=e.date;time.value=e.time||'';
+    endTimeInput.value=e.endTime||'';locationInput.value=e.location||'';
+    recurrenceSelect.value=e.recurrence?.freq||'';
+    allDay.checked=!!e.allDay;toggleTime();
+    textBox.value=e.source||'';desc.value='';
+    status('Revise la propuesta. Google Calendar debe confirmar el guardado.');
+   });
+   makeButton(e.possibleCorrection&&e.previousStatus==='opened'?'Ya lo revisé':'Descartar',()=>{
+    agendaInbox.setStatus(item.id,'dismissed');ledger.mark(e,'dismissed');renderInbox();
+   });
+   card.append(actions);holder.append(card);
+  }
+ }
+ if(focusNext&&firstCard){
+  firstCard.classList.add('minote-inbox-item-next');
+  firstCard.scrollIntoView?.({behavior:'smooth',block:'nearest'});
+  firstCard.focus?.();
  }
 }
 updateInboxCount();

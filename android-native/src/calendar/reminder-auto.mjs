@@ -7,6 +7,8 @@ const signal=/\b(recordatorio|recordar|recuerda|reunion|reunirme|acto|taller|apo
 const mathVocabulary=/\b(ejercicio|matematica|calcular|resuelve|resolver|ecuacion|fraccion|porcentaje|cuartil|percentil|grafico|problema|triangulo|cuadrado|perimetro|area|division|multiplicacion|potencia|factorizar|probabilidad|datos)\b/;
 const mathSymbols=/[=×÷∑√≠≤≥±]|\b\d+\s*[-+*]\s*\d+\s*=/;
 const yearsOrDatesOnly=/^(?:fecha|dia|hoy)?\s*[:\-]?\s*\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?\s*(?:\d{1,2}:\d{2})?\s*$/;
+const stopTitle=/^(?:fecha|dia|hoy|manana|pasado manana|pendiente|hora|horas|horario|recordatorio|lunes|martes|miercoles|jueves|viernes|sabado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|sept|oct|nov|dic)$/i;
+const nonAgendaLead=/^(?:comprar|compras|vender|anotar|escribir|leer|buscar|mirar|ver|hacer|llevar|traer)\b/i;
 const fold=text=>String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const normalizedTitle=title=>fold(title).replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim();
 export function reminderKey(event){
@@ -17,14 +19,24 @@ export function reminderKey(event){
 export function autoReminderCandidate(text,{now=new Date(),mathMode=false}={}){
  if(mathMode)return null;
  const source=fold(text);
- if(source.length<12||source.length>1200||yearsOrDatesOnly.test(source))return null;
+ if(source.length<9||source.length>1200||yearsOrDatesOnly.test(source))return null;
  if(mathSymbols.test(source))return null;
  if(mathVocabulary.test(source)&&!/\b(recordatorio|reunion|cita|agendar)\b/.test(source))return null;
  const result=parseReminder(text,now);
  if(!result||!calendarDraftIsValid(result))return null;
- if(!signal.test(source))return null;
+ const hasSignal=signal.test(source);
+ const hasExplicitTime=Boolean(result.date&&result.time&&!result.allDay);
+ // Todo el día exige señal explícita; nombre + fecha + hora de inicio se acepta sin palabra clave.
+ if(!hasSignal&&!hasExplicitTime)return null;
  const title=normalizedTitle(result.title);
- if((title.length<5&&title!=='acto')||!/\p{L}/u.test(title)||/^(?:fecha|dia|hoy|manana|pendiente)$/i.test(title))return null;
+ if(!title||stopTitle.test(title))return null;
+ if(!hasSignal&&nonAgendaLead.test(title))return null;
+ const letterCount=(title.match(/\p{L}/gu)||[]).length;
+ if(hasExplicitTime){
+  if(letterCount<3)return null;
+ }else{
+  if((title.length<5&&title!=='acto')||letterCount<1)return null;
+ }
  return result;
 }
 const STORE='minote_calendar_suggestions_v057';

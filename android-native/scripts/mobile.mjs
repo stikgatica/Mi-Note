@@ -114,7 +114,7 @@ html=html.replace('</head>','<link rel="stylesheet" href="./mobile-ui.css">\n<li
 html=html.replace(/<script type="module" src="\.\/native-main\.js"><\/script>\s*/,'');
 html=html.replace('</body>','<script type="module" src="./android-ui-main.js"></script>\n</body>');
 await fs.writeFile(path.join(stage,'index.html'),html);
-for(const file of ['mobile-ui.css','mobile-ui.js','replay.js','replay-timeline.mjs','export-native.js','share-documents.js','personal-backup.js','memory-import.js','huion-archive.js','landscape-ui.css','landscape-ui.js','floating-ui.css','floating-ui.js','floating-geometry.mjs','floating-page-x10.js','library-page-ui.js','android-ui-main.js','menu-v019.js','menu-v019.css','library-v021.js','library-v021.css','battery-ui-v022.js','battery-ui-v022.css'])await fs.copyFile(path.join(project,'src',file),path.join(stage,file));
+for(const file of ['mobile-ui.css','mobile-ui.js','replay.js','replay-timeline.mjs','export-native.js','share-documents.js','personal-backup.js','memory-import.js','huion-archive.js','landscape-ui.css','landscape-ui.js','floating-ui.css','floating-ui.js','floating-geometry.mjs','floating-page-x10.js','library-page-ui.js','android-ui-main.js','menu-v019.js','menu-v019.css','library-v021.js','library-v021.css','battery-ui-v022.js','battery-ui-v022.css','feature-flags.mjs','x10-ble-engine.mjs','x10-tech-panel.js','x10-tech-panel.css','ink-engine-pro.mjs','storage-pro.mjs','teacher-board.js','teacher-board.css','gemini-consent.mjs','ble-replay-simulator.mjs'])await fs.copyFile(path.join(project,'src',file),path.join(stage,file));
 console.log('Mi Note Android V0.6 preparado: escritura principal y X10 directo');
 
 // Solo en el paquete Android: acceso seguro a una copia de la hoja actual.

@@ -12,6 +12,9 @@ const requiredProMathFiles=[
  'math-data-charts.mjs',
  'math-personalization.mjs',
  'math-batch-calibration.mjs',
+ 'math-calibration-pro.mjs',
+ 'math-neural-experimental.mjs',
+ 'math-advanced-syntax.mjs',
  'math-replay-harness.mjs',
  'math-pipeline.mjs',
  'math-lab.js',
@@ -138,6 +141,6 @@ const entry=path.join(stage,'android-ui-main.js');
 let ui=await fs.readFile(entry,'utf8');
 const anchor="await load('batería X10',()=>import('./battery-ui-v022.js'));";
 if(!ui.includes(anchor))throw Error('Matemática requiere la inicialización final Android tras batería.');
-ui=ui.replace(anchor,anchor+"\nimport './math/math-lab.css';\nawait load('Modo Matemática',()=>import('./math/math-controller.js'));\nawait load('Indicador de punta',()=>import('./pen-hover.js'));\nawait load('Detalles seguros X10',()=>import('./x10-device-info-v051.js'));\nawait load('Recordatorios y Calendar',()=>import('./calendar/calendar-ui.js'));");
+ui=ui.replace(anchor,anchor+"\nimport './math/math-lab.css';\nawait load('Modo Matemática',()=>import('./math/math-controller.js'));\nawait load('Indicador de punta',()=>import('./pen-hover.js'));\nawait load('Detalles seguros X10',()=>import('./x10-device-info-v051.js'));\nawait load('Recordatorios y Calendar',()=>import('./calendar/calendar-ui.js'));\nawait load('Feature Flags v2',async()=>{const ff=await import('./feature-flags.mjs');const registry=ff.createFeatureFlagsRegistry();window.MiNoteFeatureFlagsRegistry=registry;window.MiNoteFlags=registry.getAll();registry.subscribe(s=>{window.MiNoteFlags=s;});window.MiNoteV2Modules={featureFlags:()=>Promise.resolve(ff),bleEngine:()=>import('./x10-ble-engine.mjs'),bleReplaySimulator:()=>import('./ble-replay-simulator.mjs'),inkEnginePro:()=>import('./ink-engine-pro.mjs'),storagePro:()=>import('./storage-pro.mjs'),teacherBoard:()=>import('./teacher-board.js'),geminiConsent:()=>import('./gemini-consent.mjs'),mathCalibrationPro:()=>import('./math/math-calibration-pro.mjs'),mathNeuralExperimental:()=>import('./math/math-neural-experimental.mjs'),mathAdvancedSyntax:()=>import('./math/math-advanced-syntax.mjs')};if(registry.isEnabled('bleTechPanel')){await import('./x10-tech-panel.css');await import('./x10-tech-panel.js');}if(registry.isEnabled('teacherTools')){await import('./teacher-board.css');await import('./teacher-board.js');}});");
 await fs.writeFile(entry,ui);
 console.log('Matemática Profesional: análisis automático, laboratorio y capa reversible integrada.');
