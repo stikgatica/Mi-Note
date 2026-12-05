@@ -700,6 +700,7 @@ async function runOne(pg,strokes){
  const cat=activeCategory();
  const epoch=intentionEpoch;
 
+ let pendingProposal=null;
  // Para categorías profesionales unificadas (auto, algebra, data) o modo assisted/digital, usar pipeline unificado
  if(cat==='auto'||cat==='algebra'||cat==='data'||level==='assisted'||level==='digital'){
   const pipeResult=await recognizeWithPipeline(strokes,activeObjects(pg));
@@ -709,11 +710,16 @@ async function runOne(pg,strokes){
     return acceptPipelineWinner(pg.id,pipeResult.winner,strokes,pipeResult.confidence);
    }
    if(pipeResult.intervention?.showSuggestions){
-    const key=mathProposalKey(pg.id,strokes.map(s=>s.id));
-    pipelineProposals.set(key,{pageId:pg.id,result:pipeResult,strokes});
-    renderPipelineCandidates();
-    tell('Propuesta lista para revisar ('+pipeResult.winner.label+').');
-    return false;
+    const allowGeoFallback=cat==='auto'&&level==='smart'&&pipeResult.winner.domain==='geometry';
+    if(allowGeoFallback){
+     pendingProposal=pipeResult;
+    }else{
+     const key=mathProposalKey(pg.id,strokes.map(s=>s.id));
+     pipelineProposals.set(key,{pageId:pg.id,result:pipeResult,strokes});
+     renderPipelineCandidates();
+     tell('Propuesta lista para revisar ('+pipeResult.winner.label+').');
+     return false;
+    }
    }
   }
   if(cat==='algebra'||cat==='data'||level==='assisted'||level==='digital')return false;
@@ -721,7 +727,15 @@ async function runOne(pg,strokes){
 
  // Flujo V0.80 de geometría rápida + respaldo de pipeline unificado
  const candidate=await recognize(strokes);
- if(!candidate||epoch!==intentionEpoch)return false;
+ if(!candidate||epoch!==intentionEpoch){
+  if(pendingProposal&&epoch===intentionEpoch){
+   const key=mathProposalKey(pg.id,strokes.map(s=>s.id));
+   pipelineProposals.set(key,{pageId:pg.id,result:pendingProposal,strokes});
+   renderPipelineCandidates();
+   tell('Propuesta lista para revisar ('+pendingProposal.winner.label+').');
+  }
+  return false;
+ }
  const current=get();if(!current||current.id!==pg.id||!sigsMatch(candidate,current))return false;
  const previous=layerOf(current).objects||[];
  if(previous.some(o=>nearDuplicate(o,candidate)))return false;
@@ -801,14 +815,25 @@ async function scanRecent(all=false){
   const total=page.strokes.length;
   // Solo copias de ventanas acotadas en el Worker; no analiza durante el trazo.
   const begin=all?Math.max(0,total-150):Math.max(0,total-9);
-  const ends=all?Array.from({length:total-begin},(_,i)=>begin+i+1):[total];
+  const ends=Array.from({length:total-begin},(_,i)=>begin+i+1);
   let changed=0;
   for(const end of ends){
    if(!enabled||get()?.id!==page.id)break;
    const current=get();if(!current||current.id!==page.id)break;
    const cutoff=all?0:(intentCutoffs.get(current.id)??0);
    if(end<=cutoff)continue;
-   const count=Math.min(end-cutoff,9),window=current.strokes.slice(end-count,end);
+   const closedIds=new Set();
+   for(const obj of activeObjects(current)){
+    const kind=obj?.geometry?.kind;
+    if(kind==='circle'||kind==='polygon'||kind==='ellipse'||kind==='text'){
+     for(const src of obj.sources||[])closedIds.add(src.id);
+    }
+   }
+   const endStroke=current.strokes[end-1];
+   if(!endStroke||closedIds.has(endStroke.id))continue;
+   const count=Math.min(end-cutoff,9);
+   const window=current.strokes.slice(end-count,end).filter(s=>!closedIds.has(s.id));
+   if(!window.length)continue;
    if(await runOne(page,window))changed++;
    if(all&&end%8===0)await new Promise(resolve=>setTimeout(resolve,0));
   }
