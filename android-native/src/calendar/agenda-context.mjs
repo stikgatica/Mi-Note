@@ -3,14 +3,17 @@
 import {parseReminder} from './reminder-parser.mjs';
 import {autoReminderCandidate,reminderKey} from './reminder-auto.mjs';
 
-const MONTHS={enero:1,febrero:2,marzo:3,abril:4,mayo:5,junio:6,julio:7,agosto:8,
- septiembre:9,setiembre:9,octubre:10,noviembre:11,diciembre:12};
+const MONTHS={
+ enero:1,ene:1,febrero:2,feb:2,marzo:3,mar:3,abril:4,abr:4,mayo:5,may:5,
+ junio:6,jun:6,julio:7,jul:7,agosto:8,ago:8,septiembre:9,setiembre:9,sep:9,sept:9,
+ octubre:10,oct:10,noviembre:11,nov:11,diciembre:12,dic:12
+};
 const DAYS={domingo:0,lunes:1,martes:2,miercoles:3,jueves:4,viernes:5,sabado:6};
-const MONTH='enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre';
+const MONTH='enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|sept|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic';
 const WEEK='lunes|martes|miercoles|jueves|viernes|sabado|domingo';
-const DATE_HEAD=new RegExp('^(?:(?:'+WEEK+')\\s+)?(?:\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?|20\\d{2}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}\\s+(?:de\\s+)?(?:'+MONTH+')(?:\\s+(?:de|del)\\s+\\d{2,4})?)\\s*[.:–-]?$','i');
+const DATE_HEAD=new RegExp('^(?:(?:'+WEEK+')\\s+)?(?:\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?|20\\d{2}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{1,2}\\s+(?:de\\s+)?(?:'+MONTH+')\\.?(?:\\s+(?:(?:de|del)\\s+)?\\d{2,4})?)\\s*[.:–-]?$','i');
 const WEEK_DAY_HEAD=new RegExp('^('+WEEK+')\\s+(\\d{1,2})(?:\\s*[.:–-])?$','i');
-const MONTH_HEAD=new RegExp('^(?:(?:agenda|mes|fechas importantes|calendario)\\s*(?:de|:)?\\s*)?('+MONTH+')(?:\\s+(20\\d{2}))?\\s*[.:–-]?$','i');
+const MONTH_HEAD=new RegExp('^(?:(?:agenda|mes|fechas importantes|calendario)\\s*(?:de|:)?\\s*)?('+MONTH+')\\.?(?:\\s+(20\\d{2}))?\\s*[.:–-]?$','i');
 const WEEK_INLINE=new RegExp('\\b(?:el\\s+|proximo\\s+|este\\s+)?('+WEEK+')\\b','i');
 const WEEK_NUMBER=new RegExp('\\b('+WEEK+')\\s+(\\d{1,2})\\b','i');
 const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
