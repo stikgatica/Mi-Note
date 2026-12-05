@@ -1,34 +1,53 @@
 # Reporte de Regresiones — Mi Note X10 Upgrade v2 (`REGRESSION_REPORT.md`)
 
-> **Rama auditada:** `swarm-audit-v2-9807e607` (sobre HEAD `0884614`)  
+> **Rama verificada:** `feat/minote-x10-upgrade-v2` (sobre commit base `0884614`; `main` sin modificar)  
+> **Commits de Ola 1 integrados:** `f2f453c`, `f940772`, `934b9d7`, `dd4a20a`, `763d707`  
 > **Runtime:** Node.js portable `v22.11.0` (Windows)
 
 ---
 
-## 1. Resumen de Ejecución de Regresiones (Etapa A)
+## 1. Resumen de Ejecución de Regresiones Post-Integración (Etapa E)
 
 | Conjunto de Pruebas | Archivos | Pass | Fail | Skipped | Duración | Notas |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Línea base existente (`0884614`)** | 69 | **397** | **0** | 0 | `1855.16 ms` | Excluye `huion-archive.test.mjs` (`jszip` ausente localmente, `KI-001`). |
-| **Nuevo Simulador BLE (`ble-replay-simulator.test.mjs`)** | 1 | **8** | **0** | 0 | `513.54 ms` | Valida 11 opcodes, bloqueo `0x8B`/`0x8C`, fallos deterministas e integración con `x10-ble.js`, `offline-x10.js` y `x10-vendor-status.mjs`. |
-| **Total Etapa A (`audit-v2`)** | **70** | **405** | **0** | **0** | **`1720.27 ms`** | **0 regresiones** sobre código existente. |
+| **Línea base existente (`0884614`)** | 69 | **397** | **0** | 0 | *(en suite total)* | Excluye `huion-archive.test.mjs` (`jszip` ausente localmente, `KI-001`). |
+| **Nuevas suites Upgrade v2 (Ola 1)** | 10 | **71** | **0** | 0 | `1890.88 ms` (aisladas) | BLE simulator/engine, Ink Pro, Storage Pro, Math Cal/Neural/L4, Flags, Teacher, Gemini. |
+| **Suite completa post-integración (Etapa E)** | **79** | **468** | **0** | **0** | **`1759.91 ms`** (`1856 ms` wall) | **0 regresiones** sobre código existente ni en módulos v2. |
+| **Pipeline `stage/` + Asserts V0.18–V0.22** | 12 scripts + 5 asserts | **17/17 OK** | **0** | 0 | **`5811 ms`** (wall) | Incluye `node --check` sobre **71** archivos `.js`/`.mjs` staged y verificación de **13/13** módulos v2. |
 
 ---
 
-## 2. Invariantes de No-Regresión Verificados
+## 2. Verificación del Pipeline de Empaquetado (`stage/`)
 
-1. **Cero modificaciones a archivos existentes:** `audit-v2` solo creó archivos nuevos (`ble-replay-simulator.mjs`, `ble-replay-simulator.test.mjs` y `docs/swarm-v2/*.md`), dejando intactos `main`, `app.js`, `x10-ble.js`, `offline-x10.js`, `personal-backup.js` y toda la suite existente.
-2. **Seguridad BLE (`0x8B`/`0x8C`):** Verificado en pruebas unitarias que `buildCommandFrame`, `BleReplaySimulator.enqueue` y `createMockX10Connection.send` bloquean ambos opcodes destructivos y que una descarga completa con `offline-x10.js` sobre el simulador emite `0` comandos destructivos.
-3. **Inmutabilidad de tramas:** Mutar los buffers entregados por el simulador no altera los buffers de entrada ni futuras reproducciones deterministas.
-4. **Honestidad de origen:** Todas las salidas del simulador incluyen `source: 'ble-replay-simulator'`, `isPhysicalHardware: false`, `hardwareValidationRequired: true`.
+Ejecutado en orden idéntico a `.github/workflows/android-release.yml` (normalizando `stage/` a LF en Windows) y limpiando `android-native/stage/` al finalizar:
+
+1. `scripts/prepare.mjs` → OK
+2. `scripts/features.mjs` → OK
+3. `scripts/mobile.mjs` (con copia de los 10 módulos raíz v2) → OK
+4. `scripts/landscape.mjs` → OK
+5. `scripts/safe-page-delete.mjs` → OK
+6. `scripts/android-actions.mjs` → OK
+7. `scripts/enable-v019.mjs` → OK
+8. `scripts/performance-v020.mjs` → OK
+9. `scripts/enable-v021.mjs` → OK
+10. `scripts/battery-v022.mjs` → OK
+11. `scripts/enable-v022.mjs` → OK
+12. `scripts/math-stage.mjs` (con los 3 módulos Math v2 y registro lazy bajo Feature Flags en `android-ui-main.js`) → OK
+13. Asserts de no-regresión:
+    - `assert-v018.mjs` → **OK** (V0.41 hoja y barra automáticas, `landscape-cw`)
+    - `assert-v019.mjs` → **OK** (menú simplificado)
+    - `assert-v020.mjs` → **OK** (tinta incremental y guardado diferido 400ms)
+    - `assert-v021.mjs` → **OK** (biblioteca visual y portadas)
+    - `assert-v022.mjs` → **OK** (tinta sobre overlay transparente y batería GATT)
+14. Validación sintáctica (`node --check`): **71/71** archivos `.js`/`.mjs` en `stage/` sin errores.
+15. Módulos v2 presentes en `stage/`: **13/13** verificados (`feature-flags.mjs`, `x10-ble-engine.mjs`, `x10-tech-panel.js/.css`, `ink-engine-pro.mjs`, `storage-pro.mjs`, `teacher-board.js/.css`, `gemini-consent.mjs`, `ble-replay-simulator.mjs`, `math/math-calibration-pro.mjs`, `math/math-neural-experimental.mjs`, `math/math-advanced-syntax.mjs`).
 
 ---
 
-## 3. Compuertas de Regresión para las Ramas Entrantes (`qa-verifier-v2`)
+## 3. Invariantes de Seguridad y No-Regresión Confirmados
 
-Antes de fusionar cada rama de Upgrade v2 (`ble-pro`, `ink-engine-pro`, `math-lab-ai`, `teacher-ux-ai`), `@qa-verifier-v2` validará:
-- Diff restringido únicamente a archivos asignados (cero colisiones y cero edición directa en `main`).
-- 0 fallos en las pruebas nuevas + 0 regresiones en la suite existente.
-- Cero secretos/API keys hardcodeadas, cero permisos `INTERNET` silenciosos, cero emisiones `0x8B`/`0x8C`.
-- Todos los Feature Flags experimentales en `false` por defecto.
-- Trazos originales (`originalInk`) estrictamente inmutables.
+1. **Anclas legacy intactas:** `x10-ble.js`, `math-worker.js`, `math-controller.js`, `app.js` y todos los contratos `assert-v018..v022.mjs` permanecen 100% intactos.
+2. **Feature Flags seguros por defecto (`default: false`):** Los 6 flags experimentales (`bleTechPanel`, `neuralExperimental`, `geminiAssistant`, `teacherTools`, `inkLassoPro`, `storageTrashPro`) inician estrictamente en `false`; los módulos v2 se cargan de forma diferida (`import()` dinámico) solo cuando se activan.
+3. **Seguridad BLE (`0x8B`/`0x8C`):** Bloqueados en el simulador y en `x10-ble-engine.mjs`; cero comandos destructivos emitidos automáticamente.
+4. **Privacidad y red:** Cero permisos `INTERNET` agregados, cero secretos/API keys hardcodeadas, `gemini-consent.mjs` estrictamente manual/opt-in y sin envío automático.
+5. **Honestidad sobre hardware físico:** Ninguna prueba de esta etapa sustituye la validación física en Android + Huion Note X10 (pendiente en `X10_PHYSICAL_TESTS.md`).
